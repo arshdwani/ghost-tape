@@ -39,6 +39,7 @@ canvas { border-radius: 12px; background: #0a0e16; box-shadow: inset 0 0 0 1px v
 .clock { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: end; }
 .play { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--sky); color: #001; font-size: 16px; cursor: pointer; }
 .bins { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+.bins-what { grid-column: 2; margin: -4px 0 0; font-size: 11px; color: var(--muted, #8b98ae); }
 .bin { position: relative; height: 58px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 4px; text-align: left; }
 .bin .bar { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(63,182,255,.35), rgba(63,182,255,.05)); }
 .bin b, .bin small { position: relative; font: 600 11px 'JetBrains Mono', monospace; }
@@ -129,6 +130,8 @@ dialog#guide li { margin: 8px 0; line-height: 1.45; }
   .clock { grid-template-columns: auto 1fr; }
   .clock #all { grid-column: 1 / -1; }
   .bins { grid-template-columns: repeat(5, 1fr); }
+  .bins-what { grid-column: 1 / -1; }
+  .bin b { white-space: normal; line-height: 1.1; text-align: center; }
   .bin { height: 44px; }
   .legend { position: static; margin-top: 6px; flex-wrap: wrap; font-size: 11px; }
   .canvas-wrap { display: flex; flex-direction: column; height: auto; }

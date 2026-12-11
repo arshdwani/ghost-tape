@@ -10,7 +10,7 @@ WebStorm itself, through WebStorm's built-in MCP server, before it was committed
 |---|---|
 | **WebStorm 2026.3** | The project's IDE: TypeScript, Vite, Vitest. The shared run configurations in `.idea/runConfigurations` hold the whole pipeline: *Ingest* (GRID feeds to local cache), *Aggregate* (cache to per-team aggregates), *Dev server*, and *Unit tests (Vitest)*. |
 | **WebStorm MCP server** | Lets the agent use the IDE's own brain: `lint_files` runs WebStorm's full inspection set on the files the agent changed, and `execute_run_configuration` runs the test suite in WebStorm's test runner. `npm run ide:check` (`tools/ide-check.mjs`) does both in one command. |
-| **WebStorm test runner** | Runs the 49 Vitest tests that pin down the statistics: round windows, league baselines, held-out (cross-fitted) lift, live-round denominators, buy types, site hits, the game plan. |
+| **WebStorm test runner** | Runs the 54 Vitest tests that pin down the statistics: round windows, league baselines, held-out lift (halves split by match), live-round denominators, buy types, site hits, the game plan. |
 | **JetBrains Air** | Lists every agent session working on the project (its *Agent Sessions* window, grouped by project), so the work of a coding agent sits next to the code, tests and Git in one IDE. |
 
 ## The loop
@@ -51,7 +51,7 @@ live-round count and kept the tests.
 This was not a corner case. Over the real data, **177 of 967 defense views (18%)** had been naming a light site
 from fewer than 20 real rounds. That is the kind of claim a coach would act on, so it had to be right.
 
-Result: **0 inspection problems in all 15 source files** and **49/49 tests passing in WebStorm's runner**
+Result: **0 inspection problems in all 15 source files** and **54/54 tests passing in WebStorm's runner**
 (`npm run ide:check`).
 
 ## Reproduce it

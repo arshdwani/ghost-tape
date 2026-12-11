@@ -8,14 +8,14 @@ export interface PlanSection { title: string; side: Side; lines: PlanLine[] }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** Confirmed habits across layers: graded medium or strong, replicated on held-out rounds, one per spot. */
-export function confirmedHabits(S: SideAgg, team: string, side: Side, map: MapInfo, meta: MapMeta | undefined, layers: LayerId[], max = 3): Insight[] {
+/** Confirmed habits across layers: graded medium or strong, found in both halves of their matches, one per spot. */
+export function confirmedHabits(S: SideAgg, team: string, side: Side, map: MapInfo, meta: MapMeta | undefined, layers: LayerId[], max = 3, current?: string[]): Insight[] {
   const all: Insight[] = [];
   for (const layer of layers) {
     const L = S.layers[layer]; if (!L) continue;
     for (const h of L.hotspots) {
       if (h.rep === false) continue;
-      const i = insightFor(layer, h, team, side, map, meta, { sideWin: S.won / S.rounds, live: L.live });
+      const i = insightFor(layer, h, team, side, map, meta, { sideWin: S.won / S.rounds, live: L.live, current });
       if (i.strength === 'strong' || i.strength === 'medium') all.push(i);
     }
   }
@@ -47,19 +47,20 @@ export function lightSite(hold: Record<string, [number, number, number]>[] | und
   return best;
 }
 
-function opLine(S: SideAgg, map: MapInfo, meta?: MapMeta): PlanLine | null {
+function opLine(S: SideAgg, map: MapInfo, meta?: MapMeta, current?: string[]): PlanLine | null {
   const h = S.op.holders[0];
   if (!h || h.rounds < 5) return null;
   // A favourite spot only when it really is one: at least 4 rounds and a fifth of their Op rounds.
   const spot = S.op.byPlayer[h.name]?.find((x) => x.rounds >= Math.max(4, 0.2 * h.rounds));
   const w = spot ? peakWindow(spot) : null;
   const where = spot && w ? `, most often from ${placeName(spot.x, spot.y, map, meta)} (${spot.rounds}/${h.rounds} Op rounds, mostly ${windowLabel(w.from, w.to)})` : '';
-  return { text: `${h.name} buys the Operator in ${h.rounds} of ${h.played} rounds${where}.`, tag: 'Op' };
+  const left = current && !current.includes(h.name) ? ' (no longer in the lineup)' : '';
+  return { text: `${h.name}${left} buys the Operator in ${h.rounds} of ${h.played} rounds${where}.`, tag: 'Op' };
 }
 
 const tagOf = (i: Insight) => (i.lift !== undefined ? `${liftLabel(i.lift)} league` : i.strength);
 
-export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta): { sections: PlanSection[]; rounds: number } {
+export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta, current?: string[]): { sections: PlanSection[]; rounds: number } {
   const team = file.team, sections: PlanSection[] = [];
   const D = file.sides.defender, A = file.sides.attacker;
   if (D) {
@@ -68,9 +69,9 @@ export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta): { sec
     lines.push(ls
       ? { text: `${ls.site} is light early: they have a player near ${ls.site} in ${pct(ls.team)} of live rounds at 10–40s (league ${pct(ls.league)}).`, sub: `Hit ${ls.site} before their rotation arrives.`, tag: 'Hit' }
       : { text: 'No site is clearly light early: they hold each site at about league rates between 10–40s.', tag: 'Hit' });
-    for (const i of confirmedHabits(D, team, 'defender', map, meta, ['ghost', 'utility', 'op', 'contact'])) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
+    for (const i of confirmedHabits(D, team, 'defender', map, meta, ['ghost', 'utility', 'op', 'contact'], 3, current)) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
     if (D.siteHits) lines.push({ text: siteHeadline(team, 'defender', 'all', D.siteHits.all, map.siteHits?.defender.all), tag: 'Post-plant' });
-    const op = opLine(D, map, meta); if (op) lines.push(op);
+    const op = opLine(D, map, meta, current); if (op) lines.push(op);
     sections.push({ title: `When you attack (${team} defends)`, side: 'defender', lines });
   }
   if (A) {
@@ -79,8 +80,8 @@ export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta): { sec
       // Full buys always; pistol and eco only with enough plants to mean something.
       if (A.siteHits[b].rounds >= 5 && A.siteHits[b].planted >= (b === 'full' ? 1 : 5)) lines.push({ text: siteHeadline(team, 'attacker', b, A.siteHits[b], map.siteHits?.attacker[b]), tag: b === 'full' ? 'Full buy' : b === 'pistol' ? 'Pistol' : 'Eco' });
     }
-    for (const i of confirmedHabits(A, team, 'attacker', map, meta, ['ghost', 'opening', 'utility', 'contact'])) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
-    const op = opLine(A, map, meta); if (op) lines.push(op);
+    for (const i of confirmedHabits(A, team, 'attacker', map, meta, ['ghost', 'opening', 'utility', 'contact'], 3, current)) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
+    const op = opLine(A, map, meta, current); if (op) lines.push(op);
     sections.push({ title: `When you defend (${team} attacks)`, side: 'attacker', lines });
   }
   return { sections, rounds: (D?.rounds ?? 0) + (A?.rounds ?? 0) };

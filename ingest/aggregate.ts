@@ -37,6 +37,10 @@ for await (const r of ndjson<RoundRec>(join(CACHE, 'rounds.ndjson'))) {
   roundIdx.set(k, rounds.length); rounds.push(r);
 }
 console.log(`rounds: ${rounds.length}`);
+/** The start time of a game (its earliest round), for ordering a team's games by date. */
+const gameStart = new Map<string, string>();
+for (const r of rounds) { const s = gameStart.get(r.gid); if (!s || r.start < s) gameStart.set(r.gid, r.start); }
+function firstStart(gid: string): string { return gameStart.get(gid) ?? ''; }
 
 // ---- events, grouped ----
 type P = { x: number; y: number; t: number; kind: EventRec['kind']; w: string; pid: string; agent: string; round: number; fk?: 1 };
@@ -260,6 +264,11 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
   const plantT = new Map<number, number>();
   for (const ri of ris) { const p = rounds[ri].plant; if (p) plantT.set(ri, p.t); }
   const total = ris.length;
+  // Held-out halves by match: this team's games on this map alternate between the two halves in date order, so a
+  // habit has to show up in matches it was not found in (rounds of one match never sit in both halves).
+  const gidFold = new Map<string, number>();
+  [...new Set(ris.map((ri) => rounds[ri].gid))].sort((a, z) => firstStart(a).localeCompare(firstStart(z))).forEach((g, i) => gidFold.set(g, i % 2));
+  const fold = (ri: number) => gidFold.get(rounds[ri].gid) ?? 0;
   const name = (pid: string) => T.players.get(pid)?.name ?? pid;
   const asPts = (f: (p: P) => boolean, tag?: (p: P) => string) => pts.filter((p) => rset.has(p.round) && f(p)).map((p) => ({ c: cellOf(p.x, p.y, b), round: p.round, bin: binOf(p.t, plantT.get(p.round)), player: name(p.pid), w: p.w, agent: p.agent, ...(tag ? { tag: tag(p) } : {}) }));
 
@@ -279,7 +288,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
     const abil: Record<string, number> = {};
     if (layer === 'utility') for (const p of lp) abil[p.w] = (abil[p.w] ?? 0) + 1;
     const hs = hotspots(lp, total, b, { max: 8, won: wonRound });
-    crossFit(lp, hs, foldTotals(ris), b, { max: 8 });
+    crossFit(lp, hs, foldTotals(ris, fold), b, { max: 8, fold });
     for (const h of hs) h.league = round3(leagueRate(`${map}|${side}|${layer}`, h.c, h.r, map, teamMask));
     if (layer === 'utility') for (const h of hs) {
       // The agent behind the top ability here, and how many side rounds the team played that agent.
@@ -325,7 +334,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
         siteHold[bin][st.label] = [n, lr.length, round3(leagueRate(`${map}|${side}|ghost:${bin}`, st.c, 4, map, teamMask, liveMask.get(`${map}|${bin}`)))];
       }
       const found = hotspots(bp, lr.length, b, { max: 4, minRounds: 5, won: wonRound });
-      crossFit(bp, found, foldTotals(lr), b, { max: 4, minRounds: 5 });
+      crossFit(bp, found, foldTotals(lr, fold), b, { max: 4, minRounds: 5, fold });
       for (const h of found) {
         h.league = round3(leagueRate(`${map}|${side}|ghost:${bin}`, h.c, h.r, map, teamMask, liveMask.get(`${map}|${bin}`)));
         hs.push(h);
@@ -361,7 +370,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
   return out;
 }
 
-function foldTotals(ris: number[]): [number, number] { const odd = ris.filter((r) => r % 2 === 1).length; return [ris.length - odd, odd]; }
+function foldTotals(ris: number[], fold: (ri: number) => number): [number, number] { const one = ris.filter((r) => fold(r) === 1).length; return [ris.length - one, one]; }
 function round3(v: number) { return Math.round(v * 1000) / 1000; }
 
 // ---- k-means for site centres (deterministic init: farthest-point) ----

@@ -39,17 +39,7 @@ async function boot() {
   renderChips();
   if (!localStorage.getItem('gt-guide')) { (byId('guide') as HTMLDialogElement).showModal(); localStorage.setItem('gt-guide', '1'); }
   byId('teams').innerHTML = state.teams.map((t) => `<option value="${esc(t.name)}">`).join('');
-  const params = new URLSearchParams(location.hash.slice(1));
-  // Default: Cloud9's most-faced opponent (the "scout the next opponent" case), unless the link names a team.
-  const c9First = Object.values(state.c9)[0]?.[0]?.id;
-  const start = state.teams.find((t) => t.name === params.get('team')) ?? state.teams.find((t) => t.id === c9First) ?? state.teams[0];
-  const side = params.get('side'), layer = params.get('layer');
-  state.side = side === 'attacker' || side === 'defender' ? side : 'defender';
-  state.layer = LAYERS.some((l) => l.id === layer) ? (layer as LayerId) : 'ghost';
-  const buy = params.get('buy');
-  state.buy = buy && buy in BUY_LABEL ? (buy as BuyFilter) : 'all';
-  state.scope = params.get('scope') === 'roster' ? 'roster' : 'all';
-  await selectTeam(start, params.get('map') ?? undefined);
+  await applyHash(true);
   wire();
 }
 
@@ -63,7 +53,7 @@ async function selectTeam(t: TeamIndex | undefined, map?: string) {
   byId('self').textContent = onC9 && back ? `← Back to ${back.name}` : 'Self-scout C9';
   document.querySelectorAll<HTMLButtonElement>('#chips .chip').forEach((b) => b.classList.toggle('on', b.dataset.id === t.id));
   const maps = Object.entries(t.maps).sort((a, z) => z[1].games - a[1].games);
-  byId('map').innerHTML = maps.map(([m, i]) => `<option value="${m}">${cap(m)} · ${i.games} maps</option>`).join('');
+  byId('map').innerHTML = maps.map(([m, i]) => `<option value="${m}">${cap(m)} · ${i.games} ${i.games === 1 ? 'map' : 'maps'}</option>`).join('');
   state.map = map && t.maps[map] ? map : maps[0][0];
   (byId('map') as HTMLSelectElement).value = state.map;
   await load();
@@ -72,6 +62,26 @@ async function selectTeam(t: TeamIndex | undefined, map?: string) {
 /** The rounds in view: the current lineup's maps when that view is on and exists for this map, else all of them. */
 const rosterOn = () => state.scope === 'roster' && !!state.team?.maps[state.map]?.roster;
 const span = (): MapSpan => { const m = state.team!.maps[state.map]; return rosterOn() ? m.roster! : m; };
+
+/** The current lineup's names, to flag habits that rest on players who have left. */
+const current = () => state.team?.roster?.names;
+
+/** The view a link names (team, map, side, layer, buy, scope), applied on load and when the hash is edited. */
+async function applyHash(first: boolean) {
+  const params = new URLSearchParams(location.hash.slice(1));
+  // Default: Cloud9's most-faced opponent (the "scout the next opponent" case), unless the link names a team.
+  const c9First = Object.values(state.c9)[0]?.[0]?.id;
+  const named = state.teams.find((t) => t.name === params.get('team'));
+  const start = named ?? (first ? state.teams.find((t) => t.id === c9First) ?? state.teams[0] : state.team ?? undefined);
+  const side = params.get('side'), layer = params.get('layer');
+  state.side = side === 'attacker' || side === 'defender' ? side : 'defender';
+  state.layer = LAYERS.some((l) => l.id === layer) ? (layer as LayerId) : 'ghost';
+  const buy = params.get('buy');
+  state.buy = buy && buy in BUY_LABEL ? (buy as BuyFilter) : 'all';
+  state.scope = params.get('scope') === 'roster' ? 'roster' : 'all';
+  await selectTeam(start, params.get('map') ?? undefined);
+}
+let written = ''; // the hash this page last wrote, to tell our own updates from an edited link
 
 async function load() {
   const key = `${state.team!.id}/${state.map}${rosterOn() ? '.roster' : ''}`;
@@ -101,6 +111,8 @@ function wire() {
   byId('all').addEventListener('click', () => { stop(); state.bin = -1; render(); });
   byId('play').addEventListener('click', () => (state.playing ? stop() : play()));
   addEventListener('resize', () => draw());
+  // An edited or pasted link: follow it (and close a game plan opened for the old view).
+  addEventListener('hashchange', () => { if (location.hash.slice(1) === written) return; (byId('plan') as HTMLDialogElement).close(); void applyHash(false); });
   addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'ArrowRight') { stop(); state.bin = Math.min(NBINS - 1, state.bin + 1); render(); }
@@ -127,7 +139,8 @@ function stop() { clearInterval(state.playing); state.playing = 0; byId('play').
 const sideAgg = (): SideAgg | undefined => state.file?.sides[state.side];
 
 function render() {
-  location.hash = new URLSearchParams({ team: state.team!.name, map: state.map, side: state.side, layer: state.layer, ...(state.buy !== 'all' ? { buy: state.buy } : {}), ...(state.scope === 'roster' ? { scope: 'roster' } : {}) }).toString();
+  written = new URLSearchParams({ team: state.team!.name, map: state.map, side: state.side, layer: state.layer, ...(state.buy !== 'all' ? { buy: state.buy } : {}), ...(state.scope === 'roster' ? { scope: 'roster' } : {}) }).toString();
+  if (location.hash.slice(1) !== written) location.hash = written;
   const S = sideAgg();
   document.querySelectorAll<HTMLButtonElement>('#side button').forEach((b) => {
     b.classList.toggle('on', b.dataset.side === state.side);
@@ -142,7 +155,7 @@ function insightsFor(S: SideAgg | undefined, layer: LayerId, max = 4): Insight[]
   if (!S || !L) return [];
   // Ghost spots belong to one time window: with a window selected, show that window's setup.
   const hs = layer === 'ghost' && state.bin >= 0 ? L.hotspots.filter((h) => h.byBin[state.bin] === h.rounds) : L.hotspots;
-  const all = hs.map((h) => insightFor(layer, h, state.team!.name, state.side, state.maps[state.map], state.meta[state.map], { sideWin: S.won / S.rounds, live: L.live }));
+  const all = hs.map((h) => insightFor(layer, h, state.team!.name, state.side, state.maps[state.map], state.meta[state.map], { sideWin: S.won / S.rounds, live: L.live, current: current() }));
   const ranked = rankInsights(all, 99);
   // One card per spot: the same place in adjacent windows is one habit, keep its best-evidenced window.
   const cell = (state.maps[state.map].bounds.maxX - state.maps[state.map].bounds.minX) / 64;
@@ -161,10 +174,16 @@ function renderLayers(S?: SideAgg) {
 
 function renderBins(S?: SideAgg) {
   const L = S?.layers[state.layer];
-  const max = Math.max(1, ...(L?.binRounds ?? [1]));
+  // Positions: the rounds still going at the start of each window, the same denominator as the cards ("37/99").
+  // Other layers: the rounds with at least one such event in the window.
+  const live = state.layer === 'ghost' && L?.live;
+  const vals = Array.from({ length: NBINS }, (_, i) => (live ? live[i]?.[0] : L?.binRounds[i]) ?? 0);
+  const max = Math.max(1, ...vals);
+  const what = live ? 'rounds still going at the start of' : `rounds with ${LAYERS.find((l) => l.id === state.layer)!.label.toLowerCase()}`;
+  byId('bins-what').textContent = live ? 'rounds still going' : 'rounds with events';
   byId('bins').innerHTML = Array.from({ length: NBINS }, (_, i) => {
-    const v = L?.binRounds[i] ?? 0;
-    return `<button class="bin ${i === state.bin ? 'on' : ''} ${i === POST_PLANT ? 'pp' : ''}" data-bin="${i}" title="${v} rounds with events ${binLabel(i)}">
+    const v = vals[i];
+    return `<button class="bin ${i === state.bin ? 'on' : ''} ${i === POST_PLANT ? 'pp' : ''}" data-bin="${i}" title="${v} ${what} ${binLabel(i)}">
       <span class="bar" style="${css("height", (v / max) * 100)}"></span><b>${binLabel(i)}</b><small>${v}</small></button>`;
   }).join('');
   byId('bins').querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { stop(); state.bin = Number(b.dataset.bin); render(); }));
@@ -222,7 +241,7 @@ function renderInsights(S?: SideAgg) {
   const ins = insightsFor(S, state.layer);
   byId('insights').innerHTML = ins.length ? ins.map((i, k) => `
     <article class="card insight ${i.strength} ${state.focus === i.hotspot ? 'focus' : ''}" data-k="${k}">
-      <header><span class="tag">${i.strength === 'typical' ? 'map norm' : i.strength}</span>${i.lift !== undefined ? `<span class="lift" title="How much more often than the rest of the league on this map and side">${liftLabel(i.lift)} league</span>` : ''}<span class="n">${i.n}/${i.of}</span></header>
+      <header><span class="tag" title="${i.strength === 'typical' ? 'Other teams do this about as often: true of the map, not of this team' : 'Evidence grade: rounds, share and how far above the league'}">${i.strength === 'typical' ? 'everyone does it' : i.strength}</span>${i.lift !== undefined ? `<span class="lift" title="How many times more often than the other teams on this map and side, measured on matches the spot was not found in">${liftLabel(i.lift)} league</span>` : ''}<span class="n">${i.n}/${i.of}</span></header>
       <h4>${esc(i.headline)}</h4>
       <p>${esc(i.evidence)}</p>
       <div class="spark">${i.hotspot.byBin.map((v, b) => `<i title="${binLabel(b)}: ${v}" style="${css("height", Math.max(4, (v / Math.max(...i.hotspot.byBin)) * 100))}" class="${b === POST_PLANT ? 'pp' : ''}"></i>`).join('')}</div>
@@ -253,11 +272,11 @@ function renderOp(S?: SideAgg) {
 function openPlan() {
   if (!state.file || !state.team) return;
   const T = state.team, m = span();
-  const p = gamePlan(state.file, state.maps[state.map], state.meta[state.map]);
+  const p = gamePlan(state.file, state.maps[state.map], state.meta[state.map], current());
   byId('plan-body').innerHTML = `<header><span class="reel"></span><div><h2>Game plan: ${esc(T.name)} on ${cap(state.map)}</h2>
-      <p class="muted">${p.rounds} rounds · ${m.games} maps · ${m.first} → ${m.last}${rosterOn() ? ' · current lineup only' : ''} · habits compared with the league and checked on held-out rounds</p></div></header>
+      <p class="muted">${p.rounds} rounds · ${m.games} maps · ${m.first} → ${m.last}${rosterOn() ? ' · current lineup only' : ''} · every habit compared with the other teams and checked on separate matches</p></div></header>
     <div class="plan-cols">${p.sections.map((s) => `<section><h3>${esc(s.title)}</h3><ol>${s.lines.map((l) => `<li><span class="ptag">${esc(l.tag ?? '')}</span><div><b>${esc(l.text)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</div></li>`).join('')}</ol></section>`).join('')}</div>
-    <p class="muted foot-note">Ghost Tape · GRID esports data, aggregates only · "×" = how many times more often than the rest of the league on this map and side.</p>`;
+    <p class="muted foot-note">Ghost Tape · GRID esports data, aggregates only · "×" = how many times more often than the other teams on this map and side.</p>`;
   (byId('plan') as HTMLDialogElement).showModal();
 }
 

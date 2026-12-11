@@ -51,8 +51,8 @@ describe('insightFor', () => {
     const h = { ...base, rounds: 41, of: 58, masks: [[0b1, 20], [0b10, 13], [bit(5), 8]] as [number, number][], won: 30, league: 0.2, players: { TenZ: 30, other: 11 } };
     const i = insightFor('op', h, 'Team C', 'defender', map, undefined, { sideWin: 0.5 });
     expect(i.headline).toBe('Team C fights with the Operator at A site in 41/58 defense rounds (71%)');
-    expect(i.evidence).toBe('80% of them between 0–20s. Rest of the league: 20% (3.5×). Main player: TenZ (30/41). They won 73% of those rounds (50% on defense overall).');
-    expect(i.counter).toContain("Don't dry-peek A site between 0–20s");
+    expect(i.evidence).toBe('80% of them between 0–20s. Other teams: 20% (3.5× the league). Main player: TenZ (30/41). They won 73% of those rounds (50% on defense overall).');
+    expect(i.counter).toBe("TenZ's Operator holds A site between 0–20s. Don't dry-peek it: flash or smoke the angle, or trade with two.");
     expect(i.lift).toBeCloseTo(3.54, 1);
     expect(i.strength).toBe('strong');
   });
@@ -81,11 +81,11 @@ describe('agent-specific utility habits', () => {
     expect(i.headline).toBe("Sentinels' Vyse (Zellsis) puts Arc Rose at A site in 22/30 Vyse rounds on defense (73%)");
     expect(i.evidence).toContain("Other teams' Vyses: 25% of rounds (2.9×)");
     expect(i.evidence).toContain('25/157');
-    expect(i.counter).toContain('Expect Arc Rose');
+    expect(i.counter).toMatch(/^Expect (\w+'s )?Arc Rose/);
     expect(i.strength).toBe('strong');
   });
   it('reads attack utility by its timing', () => {
-    expect(counterFor('utility', 'C Lobby', { from: 0, to: 0 }, 'attacker', { ability: 'arc-rose' })).toContain('flank watch');
+    expect(counterFor('utility', 'C Lobby', { from: 0, to: 0 }, 'attacker', { ability: 'arc-rose' })).toContain('watches their flank');
     expect(counterFor('utility', 'B Site', { from: POST_PLANT, to: POST_PLANT }, 'attacker', { ability: 'arc-rose' })).toContain('Post-plant Arc Rose');
   });
 });
@@ -121,11 +121,11 @@ describe('ghost presence', () => {
     const h = { ...base, rounds: 64, of: 117, masks: [[bit(1), 64]] as [number, number][], won: 40, league: 0.3, players: { s0m: 50, x: 14 } };
     h.byBin[1] = 64;
     const i = insightFor('ghost', h, 'NRG', 'defender', map, undefined, { sideWin: 0.56, live: Array.from({ length: NBINS }, () => [117, 60] as [number, number]) });
-    expect(i.headline).toBe('NRG has a player at A site between 10–20s in 64/117 defense rounds still live then (55%)');
-    expect(i.evidence).toContain('Rest of the league: 30% (1.8×)');
+    expect(i.headline).toBe('NRG has a player at A site between 10–20s in 64/117 defense rounds still going then (55%)');
+    expect(i.evidence).toContain('Other teams: 30% (1.8× the league)');
     expect(i.evidence).toContain('Most often: s0m (50/64)');
-    expect(i.evidence).toContain('They won 63% of those rounds (51% of all their rounds still live then)');
-    expect(i.counter).toContain('Expect someone at A site between 10–20s');
+    expect(i.evidence).toContain('They won 63% of those rounds (51% of all their rounds still going then)');
+    expect(i.counter).toBe("s0m is at A site by 20s. Don't walk into it at the start: clear it with utility, or default away from it until it's checked.");
     expect(i.strength).toBe('strong');
   });
 });
@@ -135,12 +135,12 @@ describe('winner\'s curse and survivorship', () => {
   it('uses the held-out rate for lift', () => {
     const i = insightFor('contact', { ...h, cv: 0.3, rep: true }, 'X', 'attacker', map);
     expect(i.lift).toBeCloseTo(1.5);
-    expect(i.evidence).toContain('(1.5× on held-out rounds)');
+    expect(i.evidence).toContain('(1.5× the league, measured on other matches)');
   });
   it('marks spots that never replicate as unconfirmed, never strong', () => {
     const i = insightFor('contact', { ...h, rep: false }, 'X', 'attacker', map);
     expect(i.strength).toBe('weak');
-    expect(i.evidence).toContain('Not confirmed on held-out rounds');
+    expect(i.evidence).toContain('Shows up in only one half of their matches');
   });
   it('drops the win-rate claim for late habits outside the ghost layer', () => {
     expect(insightFor('contact', h, 'X', 'attacker', map, undefined, { sideWin: 0.5 }).evidence).not.toContain('They won');
@@ -154,5 +154,27 @@ describe('site hits headline on a strong post-plant team', () => {
     const s = siteHeadline('X', 'defender', 'all', h, lg);
     expect(s).toContain('wins 9 of 20 rounds (45%; league 40%)');
     expect(s).toContain('still at or above the league');
+  });
+});
+
+describe('fixes from the judge review', () => {
+  it('grades on the lift as shown, so two "1.8×" cards get the same grade', () => {
+    expect(strength(48, 117, 1.75)).toBe(strength(44, 116, 1.84));
+    expect(strength(48, 117, 1.75)).toBe('strong');
+  });
+  it('names the player in the counter when one player is behind the habit', () => {
+    expect(counterFor('ghost', 'A Tree', { from: 3, to: 4 }, 'defender', { who: 's0m' })).toBe("Expect s0m at A Tree between 30–50s. Time the hit around it: clear it with utility, or hit the other site while it's held.");
+    expect(counterFor('ghost', 'A Tree', { from: POST_PLANT, to: POST_PLANT }, 'defender')).toContain('After the plant, expect someone at A Tree');
+    expect(counterFor('op', 'Mid', { from: 1, to: 2 }, 'defender', { who: 'brawk' })).toContain("brawk's Operator holds Mid");
+    expect(counterFor('contact', 'A Tree', { from: 0, to: 0 }, 'defender', { who: 's0m' })).toBe('Their defenders take fights at A Tree (usually s0m) between 0–10s. Pre-aim it, or clear it with utility before you swing.');
+  });
+  it('flags a habit whose player has left the lineup', () => {
+    const h = { c: 0, x: 0, y: 0, r: 2, rounds: 20, of: 50, byBin: Array(NBINS).fill(0), players: { FNS: 18, s0m: 2 }, masks: [[1, 20]] as [number, number][], won: 10 };
+    const i = insightFor('contact', h, 'NRG', 'defender', map, undefined, { current: ['s0m', 'brawk'] });
+    expect(i.evidence).toContain('FNS, no longer in the lineup (18/20)');
+  });
+  it('does not quote a win rate from fewer than 6 plants', () => {
+    const h = { rounds: 20, won: 10, planted: 9, sites: { A: { n: 5, won: 4, t: 40, t25: 35, t75: 45 }, B: { n: 4, won: 1, t: 50, t25: 45, t75: 55 } } };
+    expect(siteHeadline('NRG', 'attacker', 'all', h)).toContain('won 4 of 5 (too few to call)');
   });
 });

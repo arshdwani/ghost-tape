@@ -4,12 +4,15 @@
 round: Ghost Tape shows where that team usually is *at that moment of the round*, and states each habit as a
 sentence with its evidence and a way to beat it.
 
-> "NRG has a player at A Tree between 0–10s in 74/117 defense rounds still live then (63%).
-> Rest of the league: 29% (2.0× on held-out rounds)."
+> "NRG has a player at A Tree between 0–10s in 74/117 defense rounds still going then (63%).
+> Other teams: 29% (2.2× the league, measured on other matches). Most often: s0m (55/74)."
+>
+> How to beat it: "s0m is at A Tree by 10s. Don't walk into it at the start: clear it with utility, or default away
+> from it until it's checked."
 
 Built for the Cloud9 x JetBrains *Sky's The Limit 2026* hackathon (Category 1: VALORANT scouting).
 
-**Live demo: https://ghost-tape-pi.vercel.app** · Video: https://youtu.be/xhaTrjFJvDM
+**Live demo: https://ghost-tape-pi.vercel.app** · Video: https://youtu.be/0fPzp3gTJY8
 
 ## The coach's question
 
@@ -26,8 +29,8 @@ slowly and anecdotally. Ghost Tape answers it from every round in the GRID data 
   utility before you commit there, or hit where they are not.").
 - **Site hits by buy type.** Where they plant on full buys, pistols and ecos, how early, and how often they win
   it from there; on defense, the site they hold worst after the plant.
-- **Game plan.** One printable page per opponent and map: the site they leave light early, their top replicated
-  habits on each side, site hits by buy, their Operator player.
+- **Game plan.** One printable page per opponent and map: the site they leave light early, their top habits
+  on each side that held up in both halves of their matches, site hits by buy, their Operator player.
 - **Current lineup.** Rebuild every view from only the maps the team's latest lineup played.
 - **Self-scout.** One click runs the same lens on Cloud9.
 
@@ -35,10 +38,11 @@ slowly and anecdotally. Ghost Tape answers it from every round in the GRID data 
 
 - **Rounds, not events.** Every count is distinct rounds, so one long fight can't make a habit.
 - **League baseline.** Each habit is compared with every other team on the same map and side. A spot everyone
-  uses is shown as "map norm", not as a habit.
-- **Held-out rounds.** Spots are found on half of a team's rounds and measured on the other half, so the lift on a
-  card is not inflated by the search that found it. Spots that don't replicate are marked as possible noise.
-- **Fair denominators.** A habit at 60s is measured against the rounds still live at 60s, not all rounds.
+  uses is shown as "everyone does it", not as a habit.
+- **Checked on other matches.** A team's matches on a map alternate between two halves; a spot is found in one
+  half and measured in the other, so the "×" on a card is not inflated by the search that found it. A spot only
+  one half finds is marked as possible noise.
+- **Fair denominators.** A habit at 60s is measured against the rounds still going at 60s, not all rounds.
 - **Sample-size grades.** Fewer than 6 rounds is a hint, not a habit, and the card says so.
 
 ## How it works
@@ -53,7 +57,7 @@ GRID series (zstd JSONL) ──ingest──▶ data-cache/ (rounds, events, posi
   player every 2 seconds.
 - `ingest/aggregate.ts`: hotspots per layer and time window, league bitsets, cross-fitting, site hits, rosters.
 - `src/`: the app. `insights.ts` turns hotspots into sentences and counters; `plan.ts` builds the game plan.
-- `test/`: 49 Vitest tests for the statistics and the wording.
+- `test/`: 54 Vitest tests for the statistics and the wording.
 
 ## Run it
 

@@ -190,16 +190,18 @@ export function siteHits(rs: { won: boolean; site?: string; t?: number }[]): Sit
 
 /**
  * Cross-fitting against the winner's curse. A hotspot picked as a peak of the team's own data overstates how often
- * the team really goes there. Split rounds into two halves (by round index parity); find peaks in each half; for each
- * full-data hotspot, take the matching peak of a half (within the hotspot radius) and measure THAT disc on the OTHER
- * half. The mean of those held-out rates is `cv`; `rep` says whether any half found the spot at all.
+ * the team really goes there. Split the rounds into two halves by match (`fold`: whole games alternate between the
+ * halves, so no match sits in both); find peaks in each half; for each full-data hotspot, take the matching peak of a
+ * half (within the hotspot radius) and measure THAT disc on the OTHER half. The mean of those held-out rates is `cv`;
+ * `rep` says whether BOTH halves found the spot on their own.
  */
 export function crossFit(
   pts: { c: number; round: number; bin: number; player: string; tag?: string }[], hs: Hotspot[], foldTotals: [number, number],
-  b: Bounds, opts: { radius?: number; max?: number; minRounds?: number; n?: number } = {},
+  b: Bounds, opts: { radius?: number; max?: number; minRounds?: number; n?: number; fold?: (round: number) => number } = {},
 ): void {
   const n = opts.n ?? GRID;
-  const parts = [pts.filter((p) => p.round % 2 === 0), pts.filter((p) => p.round % 2 === 1)];
+  const fold = opts.fold ?? ((r: number) => r % 2);
+  const parts = [pts.filter((p) => fold(p.round) === 0), pts.filter((p) => fold(p.round) === 1)];
   const fo = { ...opts, max: (opts.max ?? 6) * 2, minRounds: Math.max(2, Math.ceil((opts.minRounds ?? 3) / 2)) };
   const peaks = parts.map((pp, i) => hotspots(pp, foldTotals[i], b, fo));
   const dist2 = (a: number, z: number) => ((a % n) - (z % n)) ** 2 + (Math.floor(a / n) - Math.floor(z / n)) ** 2;
@@ -212,7 +214,7 @@ export function crossFit(
       const disc = new Set(discCells(pk.c, pk.r, n));
       est.push(new Set(parts[other].filter((p) => disc.has(p.c)).map((p) => p.round)).size / foldTotals[other]);
     }
-    h.rep = est.length > 0;
+    h.rep = est.length === 2;
     if (est.length) h.cv = Math.round((est.reduce((a, v) => a + v, 0) / est.length) * 1000) / 1000;
   }
 }

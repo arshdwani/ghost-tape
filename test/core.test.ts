@@ -204,6 +204,21 @@ describe('honest denominators and held-out rates', () => {
     expect(real.cv).toBeCloseTo(0.8);
     // Noise only exists in the even half: found there, measured on the odd half, where it never happens.
     expect(noise.cv).toBe(0);
+    expect(noise.rep).toBe(false); // one half found it, the other never did
+  });
+  it('holds out whole matches, so a habit from one match does not replicate', () => {
+    const c = cellOf(320, 320, B);
+    // 20 rounds in 4 matches of 5 (rounds 0-4 = match 0, ...). The spot happens in every round of match 0 only.
+    const match = (r: number) => Math.floor(r / 5);
+    const pts = [0, 1, 2, 3, 4].map((r) => ({ c, round: r, bin: 0, player: 'a' }));
+    const byParity = hotspots(pts, 20, B, { minRounds: 2 });
+    crossFit(pts, byParity, [10, 10], B, { minRounds: 2 });
+    expect(byParity[0].rep).toBe(true); // odd/even rounds split one match across both halves: looks replicated
+    const byMatch = hotspots(pts, 20, B, { minRounds: 2 });
+    const fold = (r: number) => match(r) % 2;
+    crossFit(pts, byMatch, [10, 10], B, { minRounds: 2, fold });
+    expect(byMatch[0].rep).toBe(false); // match 0 sits in one half only: not a habit
+    expect(byMatch[0].cv).toBe(0);
   });
 });
 

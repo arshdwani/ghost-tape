@@ -13,7 +13,7 @@ export type Scope = 'all' | 'roster';
 export interface Hotspot {
   c: number; x: number; y: number; r: number; rounds: number; of: number; byBin: number[]; players: Record<string, number>;
   masks: [number, number][]; won: number; tags?: Record<string, number>; agent?: string; agentRounds?: number; league?: number; leagueAgent?: number;
-  cv?: number; rep?: boolean; // held-out rate (found on one half of the rounds, measured on the other) and whether it replicated
+  cv?: number; rep?: boolean; // held-out rate (found in one half of the team's matches, measured on the other) and whether both halves found it
 }
 export interface Layer { grids: [number, number][][]; binRounds: number[]; hotspots: Hotspot[]; abilities?: Record<string, number>; live?: [number, number][] /* ghost: [rounds live at window start, won] */; siteHold?: Record<string, [number, number, number]>[] /* ghost: per window, site -> [rounds with a player near it, live rounds, league share] */ }
 export interface SideAgg {
