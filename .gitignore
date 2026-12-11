@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Derived from the licensed GRID data: never committed
+data-cache/
+public/agg/
+.claude/
+.DS_Store

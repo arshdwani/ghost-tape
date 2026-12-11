@@ -1,0 +1,22 @@
+{
+  "name": "ghost-tape",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ghost Tape: VALORANT opponent tendencies on a round clock (Cloud9 x JetBrains Sky's The Limit 2026)",
+  "scripts": {
+    "ingest": "node ingest/ingest.ts",
+    "aggregate": "node --max-old-space-size=14000 ingest/aggregate.ts",
+    "dev": "vite --port 5179",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "ide:check": "node tools/ide-check.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
