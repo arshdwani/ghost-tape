@@ -1,10 +1,11 @@
+export type Circuit = 'vct' | 'gc';
 export type Side = 'attacker' | 'defender';
 export type LayerId = 'ghost' | 'contact' | 'death' | 'opening' | 'utility' | 'op';
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 export interface Site { x: number; y: number; plants: number; label: string }
 export type BuyFilter = 'all' | 'pistol' | 'eco' | 'force' | 'full';
 export interface SiteHits { rounds: number; won: number; planted: number; sites: Record<string, { n: number; won: number; t: number; t25: number; t75: number }> }
-export interface MapInfo { bounds: Bounds; outlineN: number; outline: [number, number][]; rounds: number; sites: Site[]; siteHits?: Record<Side, Record<BuyFilter, SiteHits>> }
+export interface MapInfo { bounds: Bounds; outlineN: number; outline: [number, number][]; rounds: number; sites: Site[]; siteHits?: Record<Side, Record<BuyFilter, SiteHits>>; siteHitsByCircuit?: Partial<Record<Circuit, Record<Side, Record<BuyFilter, SiteHits>>>> }
 export interface MapSpan { attacker: number; defender: number; games: number; first: string; last: string }
 /** Per map: all rounds, plus the current lineup's subset when it differs (sameRoster: one lineup throughout). */
 export interface TeamMapIndex extends MapSpan { events: string[]; roster?: MapSpan; sameRoster?: true; rosterGames?: number }
@@ -17,6 +18,7 @@ export interface Hotspot {
 }
 export interface Layer { grids: [number, number][][]; binRounds: number[]; hotspots: Hotspot[]; abilities?: Record<string, number>; live?: [number, number][] /* ghost: [rounds live at window start, won] */; siteHold?: Record<string, [number, number, number]>[] /* ghost: per window, site -> [rounds with a player near it, live rounds, league share] */ }
 export interface SideAgg {
+  circuit?: Circuit; // the league this team is compared with
   rounds: number; won: number;
   layers: Partial<Record<LayerId, Layer>>;
   op: { rounds: number; holders: { name: string; rounds: number; played: number; agent: Record<string, number> }[]; byPlayer: Record<string, Hotspot[]> };

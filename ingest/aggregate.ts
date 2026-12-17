@@ -5,7 +5,7 @@ import { createReadStream, mkdirSync, writeFileSync, rmSync, readFileSync, exist
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import type { EventRec, RoundRec, TrackRec } from './tracker.ts';
-import { OUTLINE, NBINS, BUYS, binOf, squareBounds, cellOf, hotspots, discCells, Bits, buyType, siteHits, crossFit, liveIn, currentRoster, type Bounds, type Buy } from './core.ts';
+import { OUTLINE, NBINS, BUYS, binOf, squareBounds, cellOf, hotspots, discCells, Bits, buyType, siteHits, crossFit, liveIn, currentRoster, circuitOf, type Circuit, type Bounds, type Buy } from './core.ts';
 
 const CACHE = resolve(import.meta.dirname, '../data-cache');
 const OUT = resolve(import.meta.dirname, '../public/agg');
@@ -113,8 +113,10 @@ for (const [map, { xs, ys }] of byMapXY) {
   for (const st of sites) st.label = siteOf(map, st.x, st.y) === '?' ? '' : siteOf(map, st.x, st.y);
   // League site hits on this map (every team), by side and buy: the baseline for a team's site split.
   const mr: number[] = []; rounds.forEach((r, ri) => { if (r.map === map) mr.push(ri); });
-  const league = Object.fromEntries((['attacker', 'defender'] as const).map((side) => [side, byBuy(mr.map((ri) => siteRow(ri, rounds[ri].teams.find((t) => t.side === side)!.id)))]));
-  mapsOut[map] = { bounds: b, outlineN: OUTLINE, outline: cells, rounds: mr.length, sites, siteHits: league };
+  const leagueOf = (ris: number[]) => Object.fromEntries((['attacker', 'defender'] as const).map((side) => [side, byBuy(ris.map((ri) => siteRow(ri, rounds[ri].teams.find((t) => t.side === side)!.id)))]));
+  // Per circuit too: a VCT team's split is compared with VCT teams, a Game Changers team's with Game Changers teams.
+  const byCircuit = Object.fromEntries((['vct', 'gc'] as const).map((c) => [c, mr.filter((ri) => circuitOf(rounds[ri].event) === c)]).filter(([, ris]) => (ris as number[]).length).map(([c, ris]) => [c, leagueOf(ris as number[])]));
+  mapsOut[map] = { bounds: b, outlineN: OUTLINE, outline: cells, rounds: mr.length, sites, siteHits: leagueOf(mr), siteHitsByCircuit: byCircuit };
 }
 writeFileSync(join(OUT, 'maps.json'), JSON.stringify(mapsOut));
 
@@ -153,7 +155,10 @@ rounds.forEach((r, ri) => {
     bitsFor(maskBits, `${r.map}|${t.side}|team:${t.id}`, r.map).set(localIdx[ri]);
     for (const p of t.players) bitsFor(maskBits, `${r.map}|${t.side}|agent:${p.agent}`, r.map).set(localIdx[ri]);
   }
+  bitsFor(maskBits, `${r.map}|circuit:${circuitOf(r.event)}`, r.map).set(localIdx[ri]);
 });
+/** Intersection of optional masks (undefined = no restriction). */
+const both = (a?: Bits, z?: Bits) => (a && z ? a.copy().and(z) : a ?? z);
 for (const [k, pts] of groups) {
   const [, map, side] = k.split('|'); const b = bounds.get(map); if (!b) continue;
   for (const [layer, f] of Object.entries(LAYERS)) {
@@ -171,7 +176,7 @@ for (const [k, pts] of groups) {
     }
   }
 }
-/** Share of other teams' rounds (optionally only rounds where `within` holds) with an event inside the disc. */
+/** Share of other teams' rounds (optionally only rounds where `within` holds, e.g. the same circuit) with an event inside the disc. */
 function leagueRate(key: string, c: number, r: number, map: string, exclude: Bits, within?: Bits): number {
   const cm = cellBits.get(key); const N = mapRounds.get(map)!.length;
   const u = new Bits(N);
@@ -264,6 +269,10 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
   const plantT = new Map<number, number>();
   for (const ri of ris) { const p = rounds[ri].plant; if (p) plantT.set(ri, p.t); }
   const total = ris.length;
+  // The league for this team: other teams in its own circuit. Game Changers is 83% of the rounds, so comparing a VCT
+  // team with everyone would mostly compare it with Game Changers teams.
+  const circ: Circuit = ris.filter((ri) => circuitOf(rounds[ri].event) === 'vct').length * 2 >= ris.length ? 'vct' : 'gc';
+  const circMask = maskBits.get(`${map}|circuit:${circ}`);
   // Held-out halves by match: this team's games on this map alternate between the two halves in date order, so a
   // habit has to show up in matches it was not found in (rounds of one match never sit in both halves).
   const gidFold = new Map<string, number>();
@@ -272,7 +281,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
   const name = (pid: string) => T.players.get(pid)?.name ?? pid;
   const asPts = (f: (p: P) => boolean, tag?: (p: P) => string) => pts.filter((p) => rset.has(p.round) && f(p)).map((p) => ({ c: cellOf(p.x, p.y, b), round: p.round, bin: binOf(p.t, plantT.get(p.round)), player: name(p.pid), w: p.w, agent: p.agent, ...(tag ? { tag: tag(p) } : {}) }));
 
-  const out: Record<string, any> = { rounds: total, won: ris.filter((ri) => rounds[ri].teams.find((t) => t.id === T.id)?.won).length, layers: {} };
+  const out: Record<string, any> = { circuit: circ, rounds: total, won: ris.filter((ri) => rounds[ri].teams.find((t) => t.id === T.id)?.won).length, layers: {} };
   // Rounds this team played each agent on this side: the fair denominator for agent-specific habits.
   const agentRounds: Record<string, number> = {};
   for (const ri of ris) for (const p of rounds[ri].teams.find((x) => x.id === T.id)!.players) agentRounds[p.agent] = (agentRounds[p.agent] ?? 0) + 1;
@@ -289,7 +298,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
     if (layer === 'utility') for (const p of lp) abil[p.w] = (abil[p.w] ?? 0) + 1;
     const hs = hotspots(lp, total, b, { max: 8, won: wonRound });
     crossFit(lp, hs, foldTotals(ris, fold), b, { max: 8, fold });
-    for (const h of hs) h.league = round3(leagueRate(`${map}|${side}|${layer}`, h.c, h.r, map, teamMask));
+    for (const h of hs) h.league = round3(leagueRate(`${map}|${side}|${layer}`, h.c, h.r, map, teamMask, circMask));
     if (layer === 'utility') for (const h of hs) {
       // The agent behind the top ability here, and how many side rounds the team played that agent.
       const topTag = Object.entries(h.tags ?? {}).sort((a, z) => z[1] - a[1])[0]?.[0];
@@ -297,7 +306,7 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
       if (ag) {
         h.agent = ag; h.agentRounds = agentRounds[ag] ?? 0;
         const agentMask = maskBits.get(`${map}|${side}|agent:${ag}`);
-        if (agentMask && topTag) h.leagueAgent = round3(leagueRate(`${map}|${side}|ability:${topTag}`, h.c, h.r, map, teamMask, agentMask));
+        if (agentMask && topTag) h.leagueAgent = round3(leagueRate(`${map}|${side}|ability:${topTag}`, h.c, h.r, map, teamMask, both(agentMask, circMask)));
       }
     }
     out.layers[layer] = { grids, binRounds, hotspots: hs, ...(layer === 'utility' ? { abilities: abil } : {}) };
@@ -331,12 +340,12 @@ function sideAggregate(pts: P[], ris: number[], T: TeamInfo, b: Bounds, map: str
       for (const st of siteCells) {
         const disc = new Set(discCells(st.c, 4));
         const n = new Set(bp.filter((p) => disc.has(p.c)).map((p) => p.round)).size;
-        siteHold[bin][st.label] = [n, lr.length, round3(leagueRate(`${map}|${side}|ghost:${bin}`, st.c, 4, map, teamMask, liveMask.get(`${map}|${bin}`)))];
+        siteHold[bin][st.label] = [n, lr.length, round3(leagueRate(`${map}|${side}|ghost:${bin}`, st.c, 4, map, teamMask, both(liveMask.get(`${map}|${bin}`), circMask)))];
       }
       const found = hotspots(bp, lr.length, b, { max: 4, minRounds: 5, won: wonRound });
       crossFit(bp, found, foldTotals(lr, fold), b, { max: 4, minRounds: 5, fold });
       for (const h of found) {
-        h.league = round3(leagueRate(`${map}|${side}|ghost:${bin}`, h.c, h.r, map, teamMask, liveMask.get(`${map}|${bin}`)));
+        h.league = round3(leagueRate(`${map}|${side}|ghost:${bin}`, h.c, h.r, map, teamMask, both(liveMask.get(`${map}|${bin}`), circMask)));
         hs.push(h);
       }
     }

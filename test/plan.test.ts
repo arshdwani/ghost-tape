@@ -85,3 +85,26 @@ describe('game plan', () => {
     expect(thin.sections[0].lines[0].text).toMatch(/^No site is clearly light/);
   });
 });
+
+describe('game plan for the next match', () => {
+  it('drops habits carried by a player who left the lineup', () => {
+    const S = side([hot({ c: 1, players: { gone: 25, p: 5 } }), hot({ c: 2, x: 5400, players: { stays: 30 } })]);
+    const hs = confirmedHabits(S, 'X', 'attacker', map, undefined, ['contact'], 3, ['stays', 'p']);
+    expect(hs.map((i) => i.hotspot.c)).toEqual([2]);
+    // Without a known lineup, nothing is dropped.
+    expect(confirmedHabits(S, 'X', 'attacker', map, undefined, ['contact']).length).toBe(2);
+  });
+
+  it('names a post-plant weakness only when that site is below the league, against the same circuit', () => {
+    const hits = (won: number): SiteHits => ({ rounds: 40, won: 20, planted: 20, sites: { A: { n: 10, won, t: 40, t25: 30, t75: 50 }, B: { n: 10, won: 9, t: 40, t25: 30, t75: 50 } } });
+    const lg = (won: number) => ({ attacker: { all: hits(5) } as any, defender: { all: { rounds: 400, won: 200, planted: 200, sites: { A: { n: 100, won, t: 40, t25: 30, t75: 50 }, B: { n: 100, won: 50, t: 40, t25: 30, t75: 50 } } } } as any });
+    const D = side([], { circuit: 'vct', siteHits: { all: hits(6) } as any });
+    const file: TeamMapFile = { team: 'X', map: 'ascent', sides: { defender: D } };
+    const post = (m: MapInfo) => gamePlan(file, m).sections[0].lines.filter((l) => l.tag === 'Post-plant');
+    // All teams: A holds 50% → 60% is above it: no line. VCT only: 70% → 60% is below it: named.
+    const m = { ...map, siteHits: lg(50), siteHitsByCircuit: { vct: lg(70), gc: lg(50) } };
+    expect(post(m)).toHaveLength(1);
+    expect(post(m)[0].text).toContain('weakest site');
+    expect(post({ ...map, siteHits: lg(50) })).toHaveLength(0);
+  });
+});

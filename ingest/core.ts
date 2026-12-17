@@ -142,6 +142,8 @@ export class Bits {
   constructor(n: number) { this.w = new Uint32Array((n + 31) >>> 5); }
   set(i: number) { this.w[i >>> 5] |= 1 << (i & 31); }
   or(o: Bits) { for (let k = 0; k < this.w.length; k++) this.w[k] |= o.w[k]; return this; }
+  and(o: Bits) { for (let k = 0; k < this.w.length; k++) this.w[k] &= o.w[k]; return this; }
+  copy() { const b = new Bits(this.w.length * 32); b.w.set(this.w); return b; }
   /** popcount(this & mask & ~not) */
   count(mask?: Bits, not?: Bits): number {
     let c = 0;
@@ -153,6 +155,10 @@ export class Bits {
     return c;
   }
 }
+
+/** Competition circuit of an event: Game Changers, or tier-1 VCT (VCT Americas and Masters). */
+export type Circuit = 'vct' | 'gc';
+export const circuitOf = (event: string): Circuit => (/game changers/i.test(event) ? 'gc' : 'vct');
 
 // ---- economy and site hits ----
 export type Buy = 'pistol' | 'eco' | 'force' | 'full';

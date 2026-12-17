@@ -15,7 +15,10 @@ export function confirmedHabits(S: SideAgg, team: string, side: Side, map: MapIn
     const L = S.layers[layer]; if (!L) continue;
     for (const h of L.hotspots) {
       if (h.rep === false) continue;
-      const i = insightFor(layer, h, team, side, map, meta, { sideWin: S.won / S.rounds, live: L.live, current });
+      // A habit carried by a player who has left the lineup is no use in the next match.
+      const top = Object.entries(h.players).sort((a, z) => z[1] - a[1])[0];
+      if (current && top && top[1] / h.rounds >= 0.5 && !current.includes(top[0])) continue;
+      const i = insightFor(layer, h, team, side, map, meta, { sideWin: S.won / S.rounds, live: L.live, circuit: S.circuit, current });
       if (i.strength === 'strong' || i.strength === 'medium') all.push(i);
     }
   }
@@ -62,6 +65,8 @@ const tagOf = (i: Insight) => (i.lift !== undefined ? `${liftLabel(i.lift)} leag
 
 export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta, current?: string[]): { sections: PlanSection[]; rounds: number } {
   const team = file.team, sections: PlanSection[] = [];
+  // Site hits against the team's own circuit (VCT with VCT, Game Changers with Game Changers) when available.
+  const lg = (S?: SideAgg) => (S?.circuit && map.siteHitsByCircuit?.[S.circuit]) || map.siteHits;
   const D = file.sides.defender, A = file.sides.attacker;
   if (D) {
     const lines: PlanLine[] = [];
@@ -70,7 +75,9 @@ export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta, curren
       ? { text: `${ls.site} is light early: they have a player near ${ls.site} in ${pct(ls.team)} of live rounds at 10–40s (league ${pct(ls.league)}).`, sub: `Hit ${ls.site} before their rotation arrives.`, tag: 'Hit' }
       : { text: 'No site is clearly light early: they hold each site at about league rates between 10–40s.', tag: 'Hit' });
     for (const i of confirmedHabits(D, team, 'defender', map, meta, ['ghost', 'utility', 'op', 'contact'], 3, current)) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
-    if (D.siteHits) lines.push({ text: siteHeadline(team, 'defender', 'all', D.siteHits.all, map.siteHits?.defender.all), tag: 'Post-plant' });
+    // Only a real weakness (below the league) earns a line in the plan.
+    const post = D.siteHits && siteHeadline(team, 'defender', 'all', D.siteHits.all, lg(D)?.defender.all, true);
+    if (post) lines.push({ text: post, tag: 'Post-plant' });
     const op = opLine(D, map, meta, current); if (op) lines.push(op);
     sections.push({ title: `When you attack (${team} defends)`, side: 'defender', lines });
   }
@@ -78,7 +85,7 @@ export function gamePlan(file: TeamMapFile, map: MapInfo, meta?: MapMeta, curren
     const lines: PlanLine[] = [];
     if (A.siteHits) for (const b of ['full', 'pistol', 'eco'] as const) {
       // Full buys always; pistol and eco only with enough plants to mean something.
-      if (A.siteHits[b].rounds >= 5 && A.siteHits[b].planted >= (b === 'full' ? 1 : 5)) lines.push({ text: siteHeadline(team, 'attacker', b, A.siteHits[b], map.siteHits?.attacker[b]), tag: b === 'full' ? 'Full buy' : b === 'pistol' ? 'Pistol' : 'Eco' });
+      if (A.siteHits[b].rounds >= 5 && A.siteHits[b].planted >= (b === 'full' ? 1 : 5)) lines.push({ text: siteHeadline(team, 'attacker', b, A.siteHits[b], lg(A)?.attacker[b]), tag: b === 'full' ? 'Full buy' : b === 'pistol' ? 'Pistol' : 'Eco' });
     }
     for (const i of confirmedHabits(A, team, 'attacker', map, meta, ['ghost', 'opening', 'utility', 'contact'], 3, current)) lines.push({ text: i.headline, sub: i.counter, tag: tagOf(i) });
     const op = opLine(A, map, meta, current); if (op) lines.push(op);

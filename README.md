@@ -4,15 +4,20 @@
 round: Ghost Tape shows where that team usually is *at that moment of the round*, and states each habit as a
 sentence with its evidence and a way to beat it.
 
-> "NRG has a player at A Tree between 0–10s in 74/117 defense rounds still going then (63%).
-> Other teams: 29% (2.2× the league, measured on other matches). Most often: s0m (55/74)."
+> "NRG has a player at C Waterfall between 40–50s in 37/99 defense rounds still going then (37%).
+> Other VCT teams: 18% (1.8× the league, measured on other matches)."
 >
-> How to beat it: "s0m is at A Tree by 10s. Don't walk into it at the start: clear it with utility, or default away
-> from it until it's checked."
+> How to beat it: "Expect someone at C Waterfall between 40–50s. Time the hit around it: clear it with utility, or
+> hit the other site while it's held."
 
 Built for the Cloud9 x JetBrains *Sky's The Limit 2026* hackathon (Category 1: VALORANT scouting).
 
-**Live demo: https://ghost-tape-pi.vercel.app** · Video: https://youtu.be/0fPzp3gTJY8
+**Live demo: https://ghost-tape-pi.vercel.app** (for the hackathon's judges and organizers: the password is in the
+Devpost testing instructions) · Video: https://youtu.be/0fPzp3gTJY8
+
+The hosted demo is password-protected because the GRID data licence allows results derived from the data to be shown
+only to the hackathon's judges and organizers. Anyone else can watch the video, or run Ghost Tape locally with their
+own copy of the hackathon data (see [Run it](#run-it)).
 
 ## The coach's question
 
@@ -37,7 +42,8 @@ slowly and anecdotally. Ghost Tape answers it from every round in the GRID data 
 ## Why the numbers can be trusted
 
 - **Rounds, not events.** Every count is distinct rounds, so one long fight can't make a habit.
-- **League baseline.** Each habit is compared with every other team on the same map and side. A spot everyone
+- **League baseline.** Each habit is compared with the other teams of its own circuit (VCT with VCT, Game Changers
+  with Game Changers) on the same map and side. A spot everyone
   uses is shown as "everyone does it", not as a habit.
 - **Checked on other matches.** A team's matches on a map alternate between two halves; a spot is found in one
   half and measured in the other, so the "×" on a card is not inflated by the search that found it. A spot only
@@ -57,7 +63,7 @@ GRID series (zstd JSONL) ──ingest──▶ data-cache/ (rounds, events, posi
   player every 2 seconds.
 - `ingest/aggregate.ts`: hotspots per layer and time window, league bitsets, cross-fitting, site hits, rosters.
 - `src/`: the app. `insights.ts` turns hotspots into sentences and counters; `plan.ts` builds the game plan.
-- `test/`: 54 Vitest tests for the statistics and the wording.
+- `test/`: 59 Vitest tests for the statistics and the wording.
 
 ## Run it
 
@@ -76,8 +82,8 @@ Node 24 or newer (it runs TypeScript and zstd natively).
 
 ## Built with JetBrains tools
 
-WebStorm was the IDE and the coding agent's checker: every change was inspected and tested by WebStorm through
-its MCP server (`npm run ide:check`). JetBrains Air lists the agent sessions. See [docs/TOOLING.md](docs/TOOLING.md).
+WebStorm was the IDE and the coding agent's checker: once `npm run ide:check` existed, every change was inspected
+and tested by WebStorm through its MCP server (the first engine commits predate it). JetBrains Air lists the agent sessions. See [docs/TOOLING.md](docs/TOOLING.md).
 
 ## License
 

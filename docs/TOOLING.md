@@ -10,7 +10,7 @@ WebStorm itself, through WebStorm's built-in MCP server, before it was committed
 |---|---|
 | **WebStorm 2026.3** | The project's IDE: TypeScript, Vite, Vitest. The shared run configurations in `.idea/runConfigurations` hold the whole pipeline: *Ingest* (GRID feeds to local cache), *Aggregate* (cache to per-team aggregates), *Dev server*, and *Unit tests (Vitest)*. |
 | **WebStorm MCP server** | Lets the agent use the IDE's own brain: `lint_files` runs WebStorm's full inspection set on the files the agent changed, and `execute_run_configuration` runs the test suite in WebStorm's test runner. `npm run ide:check` (`tools/ide-check.mjs`) does both in one command. |
-| **WebStorm test runner** | Runs the 54 Vitest tests that pin down the statistics: round windows, league baselines, held-out lift (halves split by match), live-round denominators, buy types, site hits, the game plan. |
+| **WebStorm test runner** | Runs the 59 Vitest tests that pin down the statistics: round windows, league baselines within each circuit, held-out lift (halves split by match), live-round denominators, buy types, site hits, the game plan. |
 | **JetBrains Air** | Lists every agent session working on the project (its *Agent Sessions* window, grouped by project), so the work of a coding agent sits next to the code, tests and Git in one IDE. |
 
 ## The loop

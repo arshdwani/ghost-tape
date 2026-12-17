@@ -106,7 +106,7 @@ function wire() {
     if (next) void selectTeam(next, next.maps[state.map] ? state.map : undefined);
   });
   byId('help').addEventListener('click', () => (byId('guide') as HTMLDialogElement).showModal());
-  byId('plan-btn').addEventListener('click', openPlan);
+  byId('plan-btn').addEventListener('click', () => void openPlan());
   byId('plan-print').addEventListener('click', () => print());
   byId('all').addEventListener('click', () => { stop(); state.bin = -1; render(); });
   byId('play').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -155,7 +155,7 @@ function insightsFor(S: SideAgg | undefined, layer: LayerId, max = 4): Insight[]
   if (!S || !L) return [];
   // Ghost spots belong to one time window: with a window selected, show that window's setup.
   const hs = layer === 'ghost' && state.bin >= 0 ? L.hotspots.filter((h) => h.byBin[state.bin] === h.rounds) : L.hotspots;
-  const all = hs.map((h) => insightFor(layer, h, state.team!.name, state.side, state.maps[state.map], state.meta[state.map], { sideWin: S.won / S.rounds, live: L.live, current: current() }));
+  const all = hs.map((h) => insightFor(layer, h, state.team!.name, state.side, state.maps[state.map], state.meta[state.map], { sideWin: S.won / S.rounds, live: L.live, circuit: S.circuit, current: current() }));
   const ranked = rankInsights(all, 99);
   // One card per spot: the same place in adjacent windows is one habit, keep its best-evidenced window.
   const cell = (state.maps[state.map].bounds.maxX - state.maps[state.map].bounds.minX) / 64;
@@ -167,7 +167,7 @@ function insightsFor(S: SideAgg | undefined, layer: LayerId, max = 4): Insight[]
 function renderLayers(S?: SideAgg) {
   byId('layers').innerHTML = LAYERS.map((l) => {
     const n = insightsFor(S, l.id, 8).filter((i) => i.strength === 'strong' || i.strength === 'medium').length;
-    return `<button class="layer ${l.id === state.layer ? 'on' : ''}" data-layer="${l.id}" style="--c: rgb(${l.color})"><i></i><span>${l.label}<small>${l.hint}</small></span><em>${n}</em></button>`;
+    return `<button class="layer ${l.id === state.layer ? 'on' : ''}" data-layer="${l.id}" title="${l.label}: ${l.hint}" style="--c: rgb(${l.color})"><i></i><span>${l.label}<small>${l.hint}</small></span><em>${n}</em></button>`;
   }).join('');
   byId('layers').querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { state.layer = b.dataset.layer as LayerId; state.focus = null; render(); }));
 }
@@ -218,7 +218,7 @@ const pctS = (v: number) => `${Math.round(v * 100)}%`;
 function renderSites(S?: SideAgg) {
   const H = S?.siteHits;
   if (!S || !H) { byId('sites').innerHTML = ''; return; }
-  const h = H[state.buy], lg = state.maps[state.map].siteHits?.[state.side]?.[state.buy];
+  const h = H[state.buy], lg = (S.circuit && state.maps[state.map].siteHitsByCircuit?.[S.circuit] || state.maps[state.map].siteHits)?.[state.side]?.[state.buy];
   const keys = [...new Set([...Object.keys(lg?.sites ?? {}), ...Object.keys(h.sites)])].filter((k) => k !== '?').sort();
   const rows = keys.map((k) => {
     const v = h.sites[k], share = v && h.planted ? v.n / h.planted : 0;
@@ -241,7 +241,7 @@ function renderInsights(S?: SideAgg) {
   const ins = insightsFor(S, state.layer);
   byId('insights').innerHTML = ins.length ? ins.map((i, k) => `
     <article class="card insight ${i.strength} ${state.focus === i.hotspot ? 'focus' : ''}" data-k="${k}">
-      <header><span class="tag" title="${i.strength === 'typical' ? 'Other teams do this about as often: true of the map, not of this team' : 'Evidence grade: rounds, share and how far above the league'}">${i.strength === 'typical' ? 'everyone does it' : i.strength}</span>${i.lift !== undefined ? `<span class="lift" title="How many times more often than the other teams on this map and side, measured on matches the spot was not found in">${liftLabel(i.lift)} league</span>` : ''}<span class="n">${i.n}/${i.of}</span></header>
+      <header><span class="tag" title="${i.strength === 'typical' ? 'Other teams do this about as often: true of the map, not of this team' : 'Evidence grade: rounds, share and how far above the league'}">${i.strength === 'typical' ? 'everyone does it' : i.strength}</span>${i.lift !== undefined ? `<span class="lift" title="How many times more often than the other teams in its circuit (VCT or Game Changers) on this map and side, measured on matches the spot was not found in">${liftLabel(i.lift)} league</span>` : ''}<span class="n">${i.n}/${i.of}</span></header>
       <h4>${esc(i.headline)}</h4>
       <p>${esc(i.evidence)}</p>
       <div class="spark">${i.hotspot.byBin.map((v, b) => `<i title="${binLabel(b)}: ${v}" style="${css("height", Math.max(4, (v / Math.max(...i.hotspot.byBin)) * 100))}" class="${b === POST_PLANT ? 'pp' : ''}"></i>`).join('')}</div>
@@ -269,14 +269,24 @@ function renderOp(S?: SideAgg) {
 }
 
 /** The one-page game plan for the current team and map. */
-function openPlan() {
+async function openPlan() {
   if (!state.file || !state.team) return;
-  const T = state.team, m = span();
-  const p = gamePlan(state.file, state.maps[state.map], state.meta[state.map], current());
+  const T = state.team, mi = T.maps[state.map];
+  // The plan is for the next match, so it uses the current lineup's maps whenever that view exists.
+  const lineup = !!mi.roster;
+  let file = state.file;
+  if (lineup && !rosterOn()) {
+    const key = `${T.id}/${state.map}.roster`;
+    file = cache.get(key) ?? (await getJSON<TeamMapFile>(`/agg/${key}.json`)); cache.set(key, file);
+  }
+  const m = lineup ? mi.roster! : mi;
+  const vsWho = file.sides.defender?.circuit ?? file.sides.attacker?.circuit;
+  const others = vsWho === 'vct' ? 'the other VCT teams' : vsWho === 'gc' ? 'the other Game Changers teams' : 'the other teams';
+  const p = gamePlan(file, state.maps[state.map], state.meta[state.map], current());
   byId('plan-body').innerHTML = `<header><span class="reel"></span><div><h2>Game plan: ${esc(T.name)} on ${cap(state.map)}</h2>
-      <p class="muted">${p.rounds} rounds · ${m.games} maps · ${m.first} → ${m.last}${rosterOn() ? ' · current lineup only' : ''} · every habit compared with the other teams and checked on separate matches</p></div></header>
+      <p class="muted">${p.rounds} rounds · ${m.games} maps · ${m.first} → ${m.last}${lineup ? ' · current lineup only' : ''} · every habit compared with ${others} and checked on separate matches</p></div></header>
     <div class="plan-cols">${p.sections.map((s) => `<section><h3>${esc(s.title)}</h3><ol>${s.lines.map((l) => `<li><span class="ptag">${esc(l.tag ?? '')}</span><div><b>${esc(l.text)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</div></li>`).join('')}</ol></section>`).join('')}</div>
-    <p class="muted foot-note">Ghost Tape · GRID esports data, aggregates only · "×" = how many times more often than the other teams on this map and side.</p>`;
+    <p class="muted foot-note">Ghost Tape · GRID esports data, aggregates only · "×" = how many times more often than ${others} on this map and side.</p>`;
   (byId('plan') as HTMLDialogElement).showModal();
 }
 

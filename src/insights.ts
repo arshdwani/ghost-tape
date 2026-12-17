@@ -102,6 +102,7 @@ export interface InsightCtx {
   sideWin?: number;              // the team's win rate on this side
   current?: string[];            // the current lineup's names, to flag players who have left
   live?: [number, number][];     // ghost: per window, [rounds still live at its start, won]
+  circuit?: 'vct' | 'gc';        // the league the team is compared with: its own circuit
 }
 
 export function insightFor(layer: LayerId, h: Hotspot, team: string, side: Side, map: MapInfo, meta?: MapMeta, ctx: InsightCtx = {}): Insight {
@@ -124,6 +125,7 @@ export function insightFor(layer: LayerId, h: Hotspot, team: string, side: Side,
   const heldOut = h.cv !== undefined ? h.cv / (h.rounds / h.of || 1) : 1;
   const unconfirmed = h.rep === false;
   const ho = h.cv !== undefined ? ', measured on other matches' : '';
+  const others = ctx.circuit === 'vct' ? 'Other VCT teams' : ctx.circuit === 'gc' ? 'Other Game Changers teams' : 'Other teams';
   const note = unconfirmed ? ' Shows up in only one half of their matches: may be noise.' : '';
   const score = (n: number, lift?: number) => (Math.min(lift ?? 1.5, 4) - 1) * Math.sqrt(n);
   // Agent-specific habits use the fair denominator: rounds the team actually played that agent.
@@ -131,7 +133,7 @@ export function insightFor(layer: LayerId, h: Hotspot, team: string, side: Side,
     const n = h.tags![ability];
     const lift = liftOf((n / h.agentRounds) * heldOut, h.leagueAgent);
     const who = lead ? ` (${gone(lead)})` : '';
-    const vs = lift !== undefined ? ` Other teams' ${nice(h.agent)}s: ${pct(h.leagueAgent!)} of rounds (${liftLabel(lift)}${ho}).` : '';
+    const vs = lift !== undefined ? ` ${others}' ${nice(h.agent)}s: ${pct(h.leagueAgent!)} of rounds (${liftLabel(lift)}${ho}).` : '';
     return {
       headline: `${possessive(team)} ${nice(h.agent)}${who} puts ${nice(ability)} ${at} in ${n}/${h.agentRounds} ${nice(h.agent)} rounds on ${sideWord(side)} (${pct(n / h.agentRounds)})`,
       evidence: `${when}.${vs}${note} Any sentinel utility here: ${h.rounds}/${h.of} ${sideWord(side)} rounds.${won}`,
@@ -142,7 +144,7 @@ export function insightFor(layer: LayerId, h: Hotspot, team: string, side: Side,
   const lift = liftOf(h.cv ?? h.rounds / h.of, h.league);
   const who = lead ? `${gone(lead)} (${top![1]}/${h.rounds})` : 'spread across players';
   const share = `${h.rounds}/${h.of} ${sideWord(side)} rounds (${pct(h.rounds / h.of)})`;
-  const vs = lift !== undefined ? ` Other teams: ${pct(h.league!)} (${liftLabel(lift)} the league${ho}).` : '';
+  const vs = lift !== undefined ? ` ${others}: ${pct(h.league!)} (${liftLabel(lift)} the league${ho}).` : '';
   if (layer === 'ghost') {
     // Presence hotspots are found per time window, so the window belongs in the headline.
     const t = windowLabel(w.from, w.to);
@@ -228,7 +230,8 @@ export const BUY_LABEL: Record<BuyFilter, string> = { all: 'all buys', pistol: '
  * The site-hit sentence. Attack: their favourite site for this buy, against the league's split, with plant timing and
  * the win rate after planting there. Defense: the site where they hold up worst once the spike is down.
  */
-export function siteHeadline(team: string, side: Side, buy: BuyFilter, h: SiteHits, league?: SiteHits): string {
+/** With `onlyWeak`, a defense line is returned only when that site really is below the league (else ''). */
+export function siteHeadline(team: string, side: Side, buy: BuyFilter, h: SiteHits, league?: SiteHits, onlyWeak = false): string {
   const on = buy === 'all' ? '' : `On ${BUY_LABEL[buy]}, `;
   if (h.rounds < 5) return `Only ${h.rounds} ${side === 'attacker' ? 'attack' : 'defense'} rounds on ${BUY_LABEL[buy]}: too few to read.`;
   const rows = Object.entries(h.sites).sort((a, z) => z[1].n - a[1].n);
@@ -246,7 +249,9 @@ export function siteHeadline(team: string, side: Side, buy: BuyFilter, h: SiteHi
   if (!ok.length) return `${on}attackers planted against ${team} ${h.planted} times: too few per site to read.`;
   const [k, v] = ok.sort((a, z) => a[1].won / a[1].n - z[1].won / z[1].n)[0];
   const l = league?.sites[k];
-  const below = !l || !l.n || v.won / v.n < l.won / l.n;
+  // Below the league as printed: a site shown as "30%; league 30%" is not a weakness.
+  const below = !l || !l.n || Math.round((v.won / v.n) * 100) < Math.round((l.won / l.n) * 100);
+  if (onlyWeak && !below) return '';
   const vs = l && l.n ? `; league ${pct(l.won / l.n)}` : '';
   const tail = below ? 'Their weakest site to hold or retake.' : 'Their lowest post-plant site, though still at or above the league.';
   return `${on}once the spike is down on ${k}, ${team} wins ${below ? 'only ' : ''}${v.won} of ${v.n} rounds (${pct(v.won / v.n)}${vs}). ${tail}`.replace(/^o/, 'O');

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { binOf, POST_PLANT, cellOf, cellCenter, roundPresence, hotspots, windowShare, windowRounds, discCells, Bits, squareBounds, NBINS, buyType, siteHits, crossFit, liveIn, currentRoster } from '../ingest/core.ts';
+import { binOf, POST_PLANT, cellOf, cellCenter, roundPresence, hotspots, windowShare, windowRounds, discCells, Bits, squareBounds, NBINS, buyType, siteHits, crossFit, liveIn, currentRoster, circuitOf } from '../ingest/core.ts';
 import { parseCsv } from '../ingest/csv.ts';
 import { GameTracker, primaryWeapon, type EventRec, type RoundRec, type TrackRec } from '../ingest/tracker.ts';
 
@@ -233,5 +233,20 @@ describe('current roster', () => {
     expect([...r!.games].sort()).toEqual(['new', 'sub']);
     expect(r!.since).toBe('2025-03-01');
     expect(currentRoster([])).toBeNull();
+  });
+});
+
+describe('circuits and bitset masks', () => {
+  it('splits Game Changers from tier-1 VCT (Americas and Masters)', () => {
+    expect(circuitOf('Game Changers NA - Split 2 2025')).toBe('gc');
+    expect(circuitOf('VCT Americas - Stage 1 2025')).toBe('vct');
+    expect(circuitOf('VALORANT Masters - Masters Toronto')).toBe('vct');
+  });
+  it('intersects masks without touching the original', () => {
+    const a = new Bits(70), z = new Bits(70);
+    [1, 2, 65].forEach((i) => a.set(i)); [2, 65, 66].forEach((i) => z.set(i));
+    const both = a.copy().and(z);
+    expect(both.count()).toBe(2);
+    expect(a.count()).toBe(3);
   });
 });

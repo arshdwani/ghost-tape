@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BIN_EDGES, NBINS, POST_PLANT, peakWindow, placeName, insightFor, strength, windowLabel, rankInsights, counterFor, siteHeadline, type Insight } from '../src/insights.ts';
 import { BINS, NBINS as CORE_NBINS } from '../ingest/core.ts';
-import type { MapInfo } from '../src/types.ts';
+import type { MapInfo, Hotspot } from '../src/types.ts';
 
 const map: MapInfo = { bounds: { minX: 0, minY: 0, maxX: 1000, maxY: 1000 }, outlineN: 10, outline: [], rounds: 0,
   sites: [{ x: 200, y: 500, plants: 10, label: 'A' }, { x: 800, y: 500, plants: 10, label: 'B' }] };
@@ -176,5 +176,15 @@ describe('fixes from the judge review', () => {
   it('does not quote a win rate from fewer than 6 plants', () => {
     const h = { rounds: 20, won: 10, planted: 9, sites: { A: { n: 5, won: 4, t: 40, t25: 35, t75: 45 }, B: { n: 4, won: 1, t: 50, t25: 45, t75: 55 } } };
     expect(siteHeadline('NRG', 'attacker', 'all', h)).toContain('won 4 of 5 (too few to call)');
+  });
+});
+
+describe('league wording names the circuit', () => {
+  it('says which teams the habit is compared with', () => {
+    const h: Hotspot = { c: 0, x: 1000, y: 1000, r: 3, rounds: 30, of: 100, byBin: new Array(NBINS).fill(0), masks: [[1, 30]], won: 15, players: { p: 30 }, league: 0.1 };
+    const m: MapInfo = { bounds: { minX: 0, minY: 0, maxX: 6400, maxY: 6400 }, outlineN: 10, outline: [], rounds: 0, sites: [] };
+    expect(insightFor('contact', h, 'X', 'attacker', m, undefined, { circuit: 'vct' }).evidence).toContain('Other VCT teams: 10%');
+    expect(insightFor('contact', h, 'X', 'attacker', m, undefined, { circuit: 'gc' }).evidence).toContain('Other Game Changers teams: 10%');
+    expect(insightFor('contact', h, 'X', 'attacker', m).evidence).toContain('Other teams: 10%');
   });
 });
